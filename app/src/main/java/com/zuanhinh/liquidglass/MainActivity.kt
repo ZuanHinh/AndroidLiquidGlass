@@ -160,7 +160,7 @@ private fun InteractiveLiquidBottomTabs(
     LaunchedEffect(selectedTabIndex()) {
         tabPosition.animateTo(
             targetValue = selectedTabIndex().toFloat(),
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f)
+            animationSpec = spring(dampingRatio = 0.45f, stiffness = 320f)
         )
     }
 
@@ -176,18 +176,18 @@ private fun InteractiveLiquidBottomTabs(
         val currentPanelOffset by remember {
             derivedStateOf {
                 val fraction = (panelOffset.value / maxWidthPx.coerceAtLeast(1f)).fastCoerceIn(-1f, 1f)
-                with(density) { 4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction)) }
+                with(density) { 6f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction)) }
             }
         }
 
-        val itemScale = lerp(1f, 1.12f, pressProgress.value)
+        val itemScale = lerp(1f, 1.18f, pressProgress.value)
 
         // 1. Khung kính nền của thanh dock
         Box(
             modifier = Modifier
                 .graphicsLayer {
                     translationX = currentPanelOffset
-                    val scale = lerp(1f, 1f + with(density) { 14f.dp.toPx() } / size.width.coerceAtLeast(1f), pressProgress.value)
+                    val scale = lerp(1f, 1f + with(density) { 16f.dp.toPx() } / size.width.coerceAtLeast(1f), pressProgress.value)
                     scaleX = scale
                     scaleY = scale
                 }
@@ -205,7 +205,7 @@ private fun InteractiveLiquidBottomTabs(
                 .fillMaxWidth()
         )
 
-        // 2. Viên kính trượt có thể chạm giữ phồng lên và kéo ngang giữa các tab
+        // 2. Viên kính trượt đàn hồi (đặt dưới chữ/icon để không che nội dung)
         Box(
             modifier = Modifier
                 .padding(start = 4.dp)
@@ -219,74 +219,13 @@ private fun InteractiveLiquidBottomTabs(
                     scaleX = itemScale
                     scaleY = itemScale
                 }
-                .pointerInput(tabsCount, tabWidthPx, isLtr) {
-                    detectTapGestures(
-                        onPress = {
-                            scope.launch {
-                                pressProgress.animateTo(1f, spring(0.65f, 400f))
-                            }
-                            tryAwaitRelease()
-                            scope.launch {
-                                pressProgress.animateTo(0f, spring(0.75f, 350f))
-                            }
-                        }
-                    )
-                }
-                .pointerInput(tabsCount, tabWidthPx, isLtr) {
-                    var dragStartTab = tabPosition.value
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            dragStartTab = tabPosition.value
-                            scope.launch {
-                                pressProgress.animateTo(1f, spring(0.65f, 400f))
-                            }
-                        },
-                        onDragEnd = {
-                            val nearestIndex = tabPosition.value
-                                .roundToInt()
-                                .coerceIn(0, tabsCount - 1)
-                            onTabSelected(nearestIndex)
-                            scope.launch {
-                                pressProgress.animateTo(0f, spring(0.75f, 350f))
-                                panelOffset.animateTo(0f, spring(0.7f, 320f))
-                                tabPosition.animateTo(
-                                    nearestIndex.toFloat(),
-                                    spring(0.7f, 340f)
-                                )
-                            }
-                        },
-                        onDragCancel = {
-                            val nearestIndex = tabPosition.value
-                                .roundToInt()
-                                .coerceIn(0, tabsCount - 1)
-                            scope.launch {
-                                pressProgress.animateTo(0f, spring(0.75f, 350f))
-                                panelOffset.animateTo(0f, spring(0.7f, 320f))
-                                tabPosition.animateTo(
-                                    nearestIndex.toFloat(),
-                                    spring(0.7f, 340f)
-                                )
-                            }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val deltaTabs = dragAmount / tabWidthPx.coerceAtLeast(1f) * if (isLtr) 1f else -1f
-                            val nextPos = (dragStartTab + deltaTabs).coerceIn(0f, (tabsCount - 1).toFloat())
-                            dragStartTab = nextPos
-                            scope.launch {
-                                tabPosition.snapTo(nextPos)
-                                panelOffset.snapTo(panelOffset.value + dragAmount)
-                            }
-                        }
-                    )
-                }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
                     effects = {
                         lens(
-                            14f.dp.toPx() * (0.25f + 0.75f * pressProgress.value),
-                            14f.dp.toPx() * (0.25f + 0.75f * pressProgress.value),
+                            16f.dp.toPx() * (0.25f + 0.75f * pressProgress.value),
+                            16f.dp.toPx() * (0.25f + 0.75f * pressProgress.value),
                             chromaticAberration = true
                         )
                     },
@@ -294,7 +233,7 @@ private fun InteractiveLiquidBottomTabs(
                         Highlight.Default.copy(alpha = 0.35f + 0.65f * pressProgress.value)
                     },
                     shadow = {
-                        Shadow(alpha = 0.2f + 0.8f * pressProgress.value)
+                        Shadow(alpha = 0.25f + 0.75f * pressProgress.value)
                     },
                     innerShadow = {
                         InnerShadow(
@@ -303,26 +242,10 @@ private fun InteractiveLiquidBottomTabs(
                         )
                     },
                     onDrawSurface = {
-                        drawRect(
-                            if (isLightTheme) Color.White.copy(alpha = 0.45f * (1f - pressProgress.value * 0.45f))
-                            else Color.White.copy(alpha = 0.18f * (1f - pressProgress.value * 0.45f))
-                        )
-                    }
-                )
-                .height(60.dp)
-                .width(with(density) { tabWidthPx.toDp() })
-        )
+                        draw
 
-        // 3. Hàng đề mục (icon + tên tab) nằm trên cùng để không bị viên kính che mất
-        Row(
-            modifier = Modifier
-                .graphicsLayer { translationX = currentPanelOffset }
-                .height(68.dp)
-                .fillMaxWidth()
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            content(tabPosition.value, itemScale)
-        }
-    }
-}
+
+
+
+
+
