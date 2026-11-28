@@ -20,9 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,7 +28,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -39,7 +36,6 @@ import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -53,8 +49,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
-
-internal val LocalTabScale = staticCompositionLocalOf { { 1f } }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +67,7 @@ fun LiquidGlassDockScreen() {
     val tabs = listOf("Tab 1", "Tab 2", "Tab 3", "Tab 4")
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Nền phía sau để thấy rõ khúc xạ kính khi chạm và kéo
+        // Nền phía sau để kính lỏng khúc xạ
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -90,7 +84,7 @@ fun LiquidGlassDockScreen() {
                 )
         )
 
-        // Thanh Dock Liquid Glass tương tác đặt dưới cùng
+        // Thanh Dock Liquid Glass đặt dưới cùng
         InteractiveLiquidBottomTabs(
             selectedTabIndex = { selectedTab },
             onTabSelected = { selectedTab = it },
@@ -101,11 +95,10 @@ fun LiquidGlassDockScreen() {
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .fillMaxWidth()
-        ) {
+        ) { currentIndicatorPos, pressScale ->
             tabs.forEachIndexed { index, title ->
-                val isSelected = selectedTab == index
-                val contentColor = if (isSelected) Color(0xFF0088FF) else Color.White
-                val scale = LocalTabScale.current
+                val isNearIndicator = abs(currentIndicatorPos - index) < 0.5f
+                val contentColor = if (isNearIndicator) Color(0xFF0088FF) else Color.White
 
                 Column(
                     modifier = Modifier
@@ -119,9 +112,8 @@ fun LiquidGlassDockScreen() {
                         .fillMaxHeight()
                         .weight(1f)
                         .graphicsLayer {
-                            val s = scale()
-                            scaleX = s
-                            scaleY = s
+                            scaleX = pressScale
+                            scaleY = pressScale
                         },
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -136,7 +128,7 @@ fun LiquidGlassDockScreen() {
                         text = title,
                         color = contentColor,
                         fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (isNearIndicator) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
             }
@@ -151,11 +143,14 @@ private fun InteractiveLiquidBottomTabs(
     backdrop: Backdrop,
     tabsCount: Int,
     modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.(currentIndicatorPos: Float, pressScale: Float) -> Unit
 ) {
     val isLightTheme = !isSystemInDarkTheme()
-    val containerColor = if (isLightTheme) Color(0xFFFAFAFA).copy(0.35f) else Color(0xFF121212).copy(0.42f)
-    val tabsBackdrop = rememberLayerBackdrop()
+    val containerColor = if (isLightTheme) {
+        Color(0xFFFAFAFA).copy(alpha = 0.35f)
+    } else {
+        Color(0xFF121212).copy(alpha = 0.42f)
+    }
     val scope = rememberCoroutineScope()
 
     val tabPosition = remember { Animatable(selectedTabIndex().toFloat()) }
@@ -185,8 +180,10 @@ private fun InteractiveLiquidBottomTabs(
             }
         }
 
-        // Lớp khung kính chính
-        Row(
+        val itemScale = lerp(1f, 1.12f, pressProgress.value)
+
+        // 1. Khung kính nền của thanh dock
+        Box(
             modifier = Modifier
                 .graphicsLayer {
                     translationX = currentPanelOffset
@@ -206,73 +203,12 @@ private fun InteractiveLiquidBottomTabs(
                 )
                 .height(68.dp)
                 .fillMaxWidth()
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
         )
 
-        // Lớp nền ẩn phục vụ khúc xạ lớp trên
-        CompositionLocalProvider(
-            LocalTabScale provides { lerp(1f, 1.18f, pressProgress.value) }
-        ) {
-            Row(
-                modifier = Modifier
-                    .clearAndSetSemantics {}
-                    .alpha(0f)
-                    .layerBackdrop(tabsBackdrop)
-                    .graphicsLayer { translationX = currentPanelOffset }
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { Capsule() },
-                        effects = {
-                            vibrancy()
-                            blur(8f.dp.toPx())
-                            lens(24f.dp.toPx() * pressProgress.value, 24f.dp.toPx() * pressProgress.value)
-                        },
-                        highlight = { Highlight.Default.copy(alpha = pressProgress.value) },
-                        onDrawSurface = { drawRect(containerColor) }
-                    )
-                    .height(68.dp)
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
-            )
-        }
-
-        // Lớp kính khúc xạ khi nhấn giữ
-        CompositionLocalProvider(
-            LocalTabScale provides { lerp(1f, 1.18f, pressProgress.value) }
-        ) {
-            Row(
-                modifier = Modifier
-                    .clearAndSetSemantics {}
-                    .graphicsLayer { translationX = currentPanelOffset }
-                    .drawBackdrop(
-                        backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
-                        shape = { Capsule() },
-                        effects = {
-                            blur(8f.dp.toPx() * (1f - pressProgress.value))
-                            lens(24f.dp.toPx(), 24f.dp.toPx())
-                        },
-                        onDrawSurface = {
-                            drawRect(
-                                if (isLightTheme) Color.Black.copy(0.06f * (1f - pressProgress.value))
-                                else Color.White.copy(0.10f * (1f - pressProgress.value))
-                            )
-                        }
-                    )
-                    .height(68.dp)
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
-            )
-        }
-
-        // Viên kính trượt có thể chạm giữ phồng lên và kéo ngang giữa các tab
+        // 2. Viên kính trượt có thể chạm giữ phồng lên và kéo ngang giữa các tab
         Box(
             modifier = Modifier
+                .padding(start = 4.dp)
                 .graphicsLayer {
                     val pos = tabPosition.value
                     translationX = if (isLtr) {
@@ -280,9 +216,8 @@ private fun InteractiveLiquidBottomTabs(
                     } else {
                         size.width - (pos + 1f) * tabWidthPx + currentPanelOffset
                     }
-                    val zoom = lerp(1f, 1.12f, pressProgress.value)
-                    scaleX = zoom
-                    scaleY = zoom
+                    scaleX = itemScale
+                    scaleY = itemScale
                 }
                 .pointerInput(tabsCount, tabWidthPx, isLtr) {
                     detectTapGestures(
@@ -369,13 +304,25 @@ private fun InteractiveLiquidBottomTabs(
                     },
                     onDrawSurface = {
                         drawRect(
-                            if (isLightTheme) Color.White.copy(0.42f * (1f - pressProgress.value * 0.55f))
-                            else Color.White.copy(0.16f * (1f - pressProgress.value * 0.55f))
+                            if (isLightTheme) Color.White.copy(alpha = 0.45f * (1f - pressProgress.value * 0.45f))
+                            else Color.White.copy(alpha = 0.18f * (1f - pressProgress.value * 0.45f))
                         )
                     }
                 )
                 .height(60.dp)
-                .fillMaxWidth(1f / tabsCount)
+                .width(with(density) { tabWidthPx.toDp() })
         )
+
+        // 3. Hàng đề mục (icon + tên tab) nằm trên cùng để không bị viên kính che mất
+        Row(
+            modifier = Modifier
+                .graphicsLayer { translationX = currentPanelOffset }
+                .height(68.dp)
+                .fillMaxWidth()
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            content(tabPosition.value, itemScale)
+        }
     }
 }
