@@ -67,7 +67,6 @@ fun LiquidGlassDockScreen() {
     val tabs = listOf("Tab 1", "Tab 2", "Tab 3", "Tab 4")
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Nền phía sau để kính lỏng khúc xạ
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -84,7 +83,6 @@ fun LiquidGlassDockScreen() {
                 )
         )
 
-        // Thanh Dock Liquid Glass đặt dưới cùng
         InteractiveLiquidBottomTabs(
             selectedTabIndex = { selectedTab },
             onTabSelected = { selectedTab = it },
@@ -199,13 +197,15 @@ private fun InteractiveLiquidBottomTabs(
                         blur(8f.dp.toPx())
                         lens(24f.dp.toPx(), 24f.dp.toPx())
                     },
-                    onDrawSurface = { drawRect(containerColor) }
+                    onDrawSurface = {
+                        drawRect(containerColor)
+                    }
                 )
                 .height(68.dp)
                 .fillMaxWidth()
         )
 
-        // 2. Viên kính trượt đàn hồi (đặt dưới chữ/icon để không che nội dung)
+        // 2. Viên kính trượt đàn hồi
         Box(
             modifier = Modifier
                 .padding(start = 4.dp)
@@ -242,10 +242,92 @@ private fun InteractiveLiquidBottomTabs(
                         )
                     },
                     onDrawSurface = {
-                        draw
+                        val surfaceAlpha = 0.18f * (1f - pressProgress.value * 0.45f)
+                        drawRect(Color.White.copy(alpha = surfaceAlpha))
+                    }
+                )
+                .height(60.dp)
+                .width(with(density) { tabWidthPx.toDp() })
+        )
 
+        // 3. Lớp bắt cử chỉ chạm giữ & kéo ngang toàn thanh dock
+        Box(
+            modifier = Modifier
+                .height(68.dp)
+                .fillMaxWidth()
+                .pointerInput(tabsCount, tabWidthPx, isLtr) {
+                    detectTapGestures(
+                        onPress = {
+                            scope.launch {
+                                pressProgress.animateTo(1f, spring(0.5f, 420f))
+                            }
+                            tryAwaitRelease()
+                            scope.launch {
+                                pressProgress.animateTo(0f, spring(0.45f, 320f))
+                            }
+                        }
+                    )
+                }
+                .pointerInput(tabsCount, tabWidthPx, isLtr) {
+                    var dragStartTab = tabPosition.value
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragStartTab = tabPosition.value
+                            scope.launch {
+                                pressProgress.animateTo(1f, spring(0.5f, 420f))
+                            }
+                        },
+                        onDragEnd = {
+                            val nearestIndex = tabPosition.value
+                                .roundToInt()
+                                .coerceIn(0, tabsCount - 1)
+                            onTabSelected(nearestIndex)
+                            scope.launch {
+                                pressProgress.animateTo(0f, spring(0.45f, 320f))
+                                panelOffset.animateTo(0f, spring(0.45f, 280f))
+                                tabPosition.animateTo(
+                                    nearestIndex.toFloat(),
+                                    spring(0.45f, 300f)
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            val nearestIndex = tabPosition.value
+                                .roundToInt()
+                                .coerceIn(0, tabsCount - 1)
+                            scope.launch {
+                                pressProgress.animateTo(0f, spring(0.45f, 320f))
+                                panelOffset.animateTo(0f, spring(0.45f, 280f))
+                                tabPosition.animateTo(
+                                    nearestIndex.toFloat(),
+                                    spring(0.45f, 300f)
+                                )
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val deltaTabs = dragAmount / tabWidthPx.coerceAtLeast(1f) * if (isLtr) 1f else -1f
+                            val nextPos = (dragStartTab + deltaTabs).coerceIn(0f, (tabsCount - 1).toFloat())
+                            dragStartTab = nextPos
+                            scope.launch {
+                                tabPosition.snapTo(nextPos)
+                                panelOffset.snapTo(panelOffset.value + dragAmount)
+                            }
+                        }
+                    )
+                }
+        )
 
-
-
-
-
+        // 4. Hàng đề mục (icon + tên tab) nằm trên cùng
+        Row(
+            modifier = Modifier
+                .graphicsLayer { translationX = currentPanelOffset }
+                .height(68.dp)
+                .fillMaxWidth()
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            content(tabPosition.value, itemScale)
+        }
+    }
+}
