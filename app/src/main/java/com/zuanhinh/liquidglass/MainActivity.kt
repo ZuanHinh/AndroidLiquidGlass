@@ -22,6 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,13 +41,16 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun LiquidGlassDockScreen() {
+    val backdrop = rememberLayerBackdrop()
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Tab 1", "Tab 2", "Tab 3", "Tab 4")
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Nền phía sau để kính lỏng khúc xạ
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(backdrop)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
@@ -54,6 +63,7 @@ fun LiquidGlassDockScreen() {
                 )
         )
 
+        // Thanh Dock Liquid Glass đặt dưới cùng
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -61,8 +71,22 @@ fun LiquidGlassDockScreen() {
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .fillMaxWidth()
                 .height(74.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f))
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { CircleShape },
+                    effects = {
+                        vibrancy()
+                        blur(12f.dp.toPx())
+                        lens(
+                            refractionHeight = 16f.dp.toPx(),
+                            refractionAmount = 32f.dp.toPx(),
+                            depthEffect = true
+                        )
+                    },
+                    onDrawSurface = {
+                        drawRect(Color.Black.copy(alpha = 0.25f))
+                    }
+                )
                 .padding(6.dp)
         ) {
             Row(
@@ -80,7 +104,7 @@ fun LiquidGlassDockScreen() {
                             .clip(CircleShape)
                             .then(
                                 if (isSelected) {
-                                    Modifier.background(Color.White.copy(alpha = 0.16f))
+                                    Modifier.background(Color.White.copy(alpha = 0.14f))
                                 } else {
                                     Modifier
                                 }
